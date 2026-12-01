@@ -38,6 +38,11 @@ export const Route = createFileRoute("/render-job")({
   head: () => ({
     meta: [
       { title: "Renderizando vídeo — Gerador de Vídeo de Fundo" },
+      { name: "description", content: "Processamento dos vídeos da fila do Gerador de Vídeo de Fundo." },
+      { property: "og:title", content: "Renderizando vídeo — Gerador de Vídeo de Fundo" },
+      { property: "og:description", content: "Processamento dos vídeos da fila do Gerador de Vídeo de Fundo." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Impedir reaproveitamento de configurações, palavras-chave e análise de áudio em vídeos novos
+
 - [x] Cadastro: permitir voltar ao login e à página inicial após solicitar confirmação
 - [x] Confirmação: preservar o caminho do repositório no endereço de retorno do e-mail
 

@@ -12,7 +12,7 @@ import { GeneratorForm } from "@/components/GeneratorForm";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { ReviewPanel } from "@/components/ReviewPanel";
 import { ResultPanel } from "@/components/ResultPanel";
-import { DEFAULT_FORM, FORMAT_SIZE, fmtTime, MIN_TOTAL, MAX_TOTAL, loadForm, loadKey, saveForm, saveKey, loadGeminiKey, saveGeminiKey, totalSeconds, type FormState } from "@/lib/formState";
+import { freshForm, clearSavedForm, FORMAT_SIZE, fmtTime, MIN_TOTAL, MAX_TOTAL, loadKey, saveKey, loadGeminiKey, saveGeminiKey, totalSeconds, type FormState } from "@/lib/formState";
 import { planSlots, type Slot } from "@/lib/slotPlanner";
 import { buildQueries } from "@/lib/queryBuilder";
 import { PexelsClient, PexelsError } from "@/lib/pexelsClient";
@@ -39,12 +39,13 @@ export const Route = createFileRoute("/")({
 type Step = "form" | "review" | "render" | "result";
 
 function Index() {
-  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [form, setForm] = useState<FormState>(freshForm);
   const [apiKey, setApiKey] = useState("");
   const [geminiKey, setGeminiKey] = useState("");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioDur, setAudioDur] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
+  const [videoGeneration, setVideoGeneration] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [step, setStep] = useState<Step>("form");
   const [busy, setBusy] = useState(false);
@@ -69,9 +70,10 @@ function Index() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const renderStart = useRef(0);
+  const audioRequest = useRef(0);
 
   useEffect(() => {
-    setForm(loadForm());
+    clearSavedForm();
     setApiKey(loadKey());
     setGeminiKey(loadGeminiKey());
     setSupport(supportCheck());
@@ -80,7 +82,6 @@ function Index() {
       setSignedIn(!!data.user);
     })();
   }, []);
-  useEffect(() => saveForm(form), [form]);
 
   const fmt = FORMAT_SIZE[form.format];
   const opts = {
@@ -90,7 +91,32 @@ function Index() {
   const queriesFor = (s: Slot) =>
     buildQueries({ theme: form.theme, sectionText: form.sections[s.sectionIndex]?.description ?? "", sectionKeywords: form.sections[s.sectionIndex]?.keywords, tone: form.tone, keywords: form.keywords, slotIndex: s.index, userLocale: form.locale });
 
+  const resetVideo = () => {
+    audioRequest.current += 1;
+    setVideoGeneration((generation) => generation + 1);
+    setForm(freshForm());
+    setAudioFile(null);
+    setAudioDur(0);
+    setAnalyzing(false);
+    setSlots([]);
+    setParts([]);
+    setPlannedTotal(0);
+    setRequests(0);
+    setRateLimited(false);
+    setProgressMsg("");
+    setProgressPct(0);
+    setQueueOpen(false);
+    setSaveOpen(false);
+    clientRef.current = null;
+    usedRef.current = new Set();
+    planRef.current = [];
+    setStep("form");
+  };
+
   const pickAudio = async (file: File) => {
+    const locale = form.locale;
+    resetVideo();
+    const request = audioRequest.current;
     if (!geminiKey) {
       setSettingsOpen(true);
       toast.error("Cole sua chave do Gemini primeiro.");
@@ -99,23 +125,28 @@ function Index() {
     setAnalyzing(true);
     try {
       const dur = await audioDuration(file);
+      if (request !== audioRequest.current) return;
       if (dur < MIN_TOTAL || dur > MAX_TOTAL) throw new Error("O áudio precisa ter entre 10 segundos e 3 horas.");
       const total = Math.ceil(dur);
-      const a = await analyzeAudio(geminiKey, file, dur, form.locale, (m) => toast.info(m, { id: "gemini-status" }));
+      const a = await analyzeAudio(geminiKey, file, dur, locale, (m) => {
+        if (request === audioRequest.current) toast.info(m, { id: "gemini-status" });
+      });
+      if (request !== audioRequest.current) return;
       setAudioFile(file);
       setAudioDur(dur);
-      setForm((f) => ({
-        ...f,
+      setForm({
+        ...freshForm(),
+        locale,
         hours: Math.floor(total / 3600), minutes: Math.floor((total % 3600) / 60), seconds: total % 60,
-        theme: a.theme || f.theme, tone: a.tone, keywords: a.keywords.slice(0, 6),
+        theme: a.theme || "", tone: a.tone, keywords: a.keywords.slice(0, 6),
         sections: sectionsFromAnalysis(a.sections, total),
         captions: a.captions ?? [],
-      }));
+      });
       toast.success("Áudio analisado! Revise o tema e as seções.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao analisar o áudio.");
+      if (request === audioRequest.current) toast.error(e instanceof Error ? e.message : "Falha ao analisar o áudio.");
     } finally {
-      setAnalyzing(false);
+      if (request === audioRequest.current) setAnalyzing(false);
     }
   };
 
@@ -371,8 +402,8 @@ function Index() {
 
         {step === "form" && (
           <>
-            <GeneratorForm form={form} onChange={setForm} onSubmit={() => resolveRun("new")} busy={busy}
-              audio={{ name: audioFile?.name ?? null, duration: audioDur, analyzing, onPick: pickAudio, onClear: () => { setAudioFile(null); setAudioDur(0); } }} />
+            <GeneratorForm key={videoGeneration} form={form} onChange={setForm} onSubmit={() => resolveRun("new")} busy={busy}
+              audio={{ name: audioFile?.name ?? null, duration: audioDur, analyzing, onPick: pickAudio, onClear: resetVideo }} />
             {busy && <BusyBar msg={progressMsg} pct={progressPct} requests={requests} />}
           </>
         )}
@@ -395,7 +426,7 @@ function Index() {
           </div>
           <Button variant="destructive" onClick={() => abortRef.current?.abort()}>Cancelar</Button>
         </div>
-        {step === "result" && <ResultPanel parts={parts} slots={slots} theme={form.theme} total={plannedTotal} onRestart={() => setStep("form")} onSaveToFolder={() => setSaveOpen(true)} />}
+        {step === "result" && <ResultPanel parts={parts} slots={slots} theme={form.theme} total={plannedTotal} onRestart={resetVideo} onSaveToFolder={() => setSaveOpen(true)} />}
       </main>
 
       <footer className="fixed inset-x-0 bottom-0 border-t border-border bg-background/90 py-2 text-center text-xs text-muted-foreground backdrop-blur">

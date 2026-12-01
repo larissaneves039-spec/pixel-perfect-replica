@@ -65,18 +65,13 @@ export const MAX_TOTAL = 3 * 3600;
 const FORM_KEY = "bgvideo.form.v1";
 const KEY_KEY = "bgvideo.pexelsKey";
 
-export function loadForm(): FormState {
-  try {
-    const raw = localStorage.getItem(FORM_KEY);
-    if (raw) return { ...DEFAULT_FORM, ...JSON.parse(raw) };
-  } catch {
-    /* ignore */
-  }
-  return DEFAULT_FORM;
+export function freshForm(): FormState {
+  return { ...DEFAULT_FORM, keywords: [], sections: [], captions: [] };
 }
-export function saveForm(f: FormState) {
+
+export function clearSavedForm(): void {
   try {
-    localStorage.setItem(FORM_KEY, JSON.stringify(f));
+    localStorage.removeItem(FORM_KEY);
   } catch {
     /* ignore */
   }
