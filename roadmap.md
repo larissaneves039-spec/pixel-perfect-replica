@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Diagnosticar erro do cron: o GitHub Actions não recebia as credenciais; URL pública do Supabase configurada diretamente no workflow
+- [ ] Usuária: cadastrar `SUPABASE_SERVICE_ROLE_KEY` em GitHub → Settings → Secrets and variables → Actions e executar o workflow novamente
+
 - [x] Impedir reaproveitamento de configurações, palavras-chave e análise de áudio em vídeos novos
 
 - [x] Cadastro: permitir voltar ao login e à página inicial após solicitar confirmação

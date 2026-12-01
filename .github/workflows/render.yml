@@ -31,7 +31,7 @@ jobs:
       - name: Renderizar fila
         env:
           APP_URL: http://localhost:4173
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: https://sztvwhkvjusvtbnjmopj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: bun run scripts/render-worker.ts
